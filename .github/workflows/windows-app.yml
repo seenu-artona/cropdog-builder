@@ -216,6 +216,21 @@ jobs:
             ($out | Where-Object { $_ -match 'Issued to:|The signature is timestamped:|Successfully verified' } | Select-Object -Last 3) | ForEach-Object { "    $_" } | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
           }
 
+      # THE RUNTIME CHECK (crop-dog's desktop/scripts/runtimecheck.mjs, 2026-12-14). The
+      # Mac runtime was once published without a library the backdrop finder and the
+      # tilt reader imported; every test passed on machines that had it. So each runtime
+      # a Windows studio downloads (nvidia, intel, cpu: the exact published files, matched
+      # by sha256 and unpacked into an empty folder) runs, on the helper folder as the
+      # app ships it: the finder's and the tilt reader's tests on drawn pictures with known
+      # answers, OpenCV's loading, the numpy image operations against this runtime's own
+      # OpenCV, bit for bit, and the app's tilt reader. A failure stops the build here,
+      # before it is kept or published. The result goes into the build's .json, and
+      # crop-dog's release.mjs refuses a Windows build whose .json has no pass for every
+      # runtime components.json names. No skip when the script is missing: a crop-dog
+      # ref without it cannot be released anyway.
+      - name: Backdrop finder and Straighten on every published runtime
+        run: node desktop/scripts/runtimecheck.mjs --sidecar desktop/dist/CropDog-${{ inputs.version }}-win.json
+
       - name: Size, sha256 and signature
         shell: pwsh
         run: |
@@ -226,6 +241,9 @@ jobs:
           $sig = if ($meta.signed) { "signed by $($meta.signer)" } else { "UNSIGNED (no certificate profile in desktop/winsign.json)" }
           "signed:    $sig"            | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           "installer: $($meta.installer.file)  size $($meta.installer.size)  sha256 $($meta.installer.sha256)  $(if ($meta.installer.signed) { 'signed by ' + $meta.installer.signer } else { 'UNSIGNED' })" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          foreach ($p in $meta.runtimeCheck.PSObject.Properties) {
+            "runtime check: $($p.Name) $($p.Value.version)  $(if ($p.Value.ok) { 'passed' } else { 'FAILED: ' + $p.Value.failed })" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
 
       # The zip, the installer and the .json, for the check jobs below and for
       # publishing from the Mac. 7 days is plenty: a build that is not released
